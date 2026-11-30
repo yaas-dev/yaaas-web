@@ -9,7 +9,27 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   await dbConnect();
   const event = await EventPage.findOne({ slug, published: true }).lean() as any;
-  return { title: event ? event.title + ' | YAAAS' : 'Event RSVP | YAAAS', robots: { index: false, follow: false } };
+  const title = event ? event.title + ' | YAAAS' : 'Event RSVP | YAAAS';
+  const description = event?.subtitle || event?.description || 'Reserve your place at a YAAAS event.';
+  const socialImage = event?.heroImage ? [{ url: event.heroImage, alt: event.title || 'YAAAS event' }] : undefined;
+
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: {
+      type: 'website',
+      title,
+      description,
+      ...(socialImage ? { images: socialImage } : {}),
+    },
+    twitter: {
+      card: socialImage ? 'summary_large_image' : 'summary',
+      title,
+      description,
+      ...(socialImage ? { images: socialImage.map((image) => image.url) } : {}),
+    },
+  };
 }
 
 export default async function RSVPPage({ params }: { params: Promise<{ slug: string }> }) {
