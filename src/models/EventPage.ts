@@ -14,6 +14,8 @@ const EventPageSchema = new Schema({
   ctaText: { type: String, default: 'Confirm your attendance', maxlength: 80 },
   confirmationMessage: { type: String, default: 'Thank you. Your RSVP has been received. Our team will be in touch to confirm your attendance.', maxlength: 500 },
   invitationOnly: { type: Boolean, default: true },
+  capacity: { type: Number, default: 0, min: 0 }, // 0 means unlimited
+  reservedSeats: { type: Number, default: 0, min: 0 },
   published: { type: Boolean, default: false, index: true },
 }, { timestamps: true });
 
