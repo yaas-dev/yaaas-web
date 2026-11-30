@@ -56,7 +56,13 @@ export default function EventsAdmin({ initialEvents }: { initialEvents: EventIte
 
   const changeStatus = async (row: RSVP, eventId: string, status: RSVP['status']) => {
     const result = await updateRSVPStatus(row._id, status);
-    if (result.success) setRsvps(old => ({ ...old, [eventId]: old[eventId].map(item => item._id === row._id ? { ...item, status } : item) }));
+    if (result.success) {
+      setRsvps(old => ({ ...old, [eventId]: old[eventId].map(item => item._id === row._id ? { ...item, status } : item) }));
+      const delta = row.status === 'DECLINED' && status !== 'DECLINED' ? row.guestCount : row.status !== 'DECLINED' && status === 'DECLINED' ? -row.guestCount : 0;
+      if (delta) setEvents(old => old.map(event => event._id === eventId ? { ...event, reservedSeats: Math.max(0, (event.reservedSeats || 0) + delta) } : event));
+    } else {
+      setNotice(result.error || 'Could not update RSVP status.');
+    }
   };
 
   const exportGuests = (event: EventItem) => {
