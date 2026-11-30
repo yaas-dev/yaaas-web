@@ -68,7 +68,7 @@ export async function saveEvent(input: any) {
   const session = await auth();
   if (!session?.user) return { success: false, error: 'Unauthorized' };
   const event = cleanEvent(input);
-  if (!event.slug || !event.title || !/^\\d{4}-\\d{2}-\\d{2}$/.test(event.date)) {
+  if (!event.slug || !event.title || !/^\d{4}-\d{2}-\d{2}$/.test(event.date)) {
     return { success: false, error: 'Please provide a title, a valid page URL and an event date.' };
   }
   try {
@@ -143,7 +143,7 @@ export async function submitEventRSVP(input: { slug?: string; fullName?: string;
   const email = String(input.email || '').trim().toLowerCase();
   const phone = String(input.phone || '').trim().slice(0, 50);
   const guestCount = Math.max(1, Math.min(10, Number(input.guestCount) || 1));
-  if (!fullName || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+  if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return { success: false, error: 'Please enter your name and a valid email address.' };
   }
 
@@ -184,7 +184,7 @@ export async function submitEventRSVP(input: { slug?: string; fullName?: string;
     }
 
     if (input.newsletterOptIn === true) {
-      const firstName = fullName.split(/\\s+/)[0] || '';
+      const firstName = fullName.split(/\s+/)[0] || '';
       let subscriber = await NewsletterSubscriber.findOne({ email });
       if (!subscriber) {
         subscriber = await NewsletterSubscriber.create({
