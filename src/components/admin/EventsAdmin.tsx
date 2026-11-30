@@ -13,7 +13,7 @@ type EventItem = {
 };
 type RSVP = { _id: string; fullName: string; email: string; phone?: string; guestCount: number; newsletterOptIn: boolean; status: 'RECEIVED'|'CONFIRMED'|'DECLINED'; createdAt: string };
 const blank = (): Partial<EventItem> => ({
-  slug: 'mr-baker-x-caliendi-tastes-of-catharsis', title: 'Mr Baker x Caliendi: Tastes of Catharsis',
+  slug: '', title: '',
   eyebrow: 'YAAAS × CALIENDI PRESENT', subtitle: 'A hosted tasting experience, collectors’ preview and artist talk.',
   description: 'Join us for an intimate evening bringing together art, conversation and a hosted tasting experience.',
   date: '2026-12-05', time: 'Time to be confirmed', venue: 'Le Caliendi', location: 'Lomé, Togo',
