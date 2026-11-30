@@ -1,5 +1,6 @@
 'use server';
 
+import mongoose from 'mongoose';
 import { randomBytes } from 'crypto';
 import { auth } from '@/auth';
 import dbConnect from '@/lib/mongodb';
@@ -24,11 +25,14 @@ const DEFAULT_EVENT = {
   confirmationMessage: 'Thank you. Your RSVP has been received. Our team will be in touch to confirm your attendance.',
   invitationOnly: true,
   published: false,
+  capacity: 0,
+  reservedSeats: 0,
 };
 
 function cleanEvent(input: any) {
   const str = (v: unknown, max: number, fallback = '') => typeof v === 'string' ? v.trim().slice(0, max) : fallback;
   const slug = str(input?.slug, 100).toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  const capacity = Math.max(0, Math.floor(Number(input?.capacity) || 0));
   return {
     slug,
     title: str(input?.title, 180),
@@ -44,6 +48,7 @@ function cleanEvent(input: any) {
     confirmationMessage: str(input?.confirmationMessage, 500, DEFAULT_EVENT.confirmationMessage),
     invitationOnly: input?.invitationOnly !== false,
     published: input?.published === true,
+    capacity,
   };
 }
 
@@ -63,14 +68,25 @@ export async function saveEvent(input: any) {
   const session = await auth();
   if (!session?.user) return { success: false, error: 'Unauthorized' };
   const event = cleanEvent(input);
-  if (!event.slug || !event.title || !/^\d{4}-\d{2}-\d{2}$/.test(event.date)) {
+  if (!event.slug || !event.title || !/^\\d{4}-\\d{2}-\\d{2}$/.test(event.date)) {
     return { success: false, error: 'Please provide a title, a valid page URL and an event date.' };
   }
   try {
     await dbConnect();
     const id = typeof input?._id === 'string' ? input._id : '';
-    if (id) await EventPage.findByIdAndUpdate(id, event, { new: true, runValidators: true });
-    else await EventPage.create(event);
+    if (id) {
+      const occupied = await EventRSVP.aggregate([
+        { $match: { eventId: new mongoose.Types.ObjectId(id), status: { $ne: 'DECLINED' } } },
+        { $group: { _id: null, seats: { $sum: '$guestCount' } } },
+      ]);
+      const reservedSeats = occupied[0]?.seats || 0;
+      if (event.capacity > 0 && event.capacity < reservedSeats) {
+        return { success: false, error: `Capacity cannot be lower than the ${reservedSeats} places already reserved.` };
+      }
+      await EventPage.findByIdAndUpdate(id, { ...event, reservedSeats }, { new: true, runValidators: true });
+    } else {
+      await EventPage.create(event);
+    }
     revalidatePath('/admin/events');
     revalidatePath('/rsvp/' + event.slug);
     return { success: true };
@@ -93,9 +109,31 @@ export async function updateRSVPStatus(id: string, status: 'RECEIVED' | 'CONFIRM
   if (!session?.user) return { success: false, error: 'Unauthorized' };
   if (!['RECEIVED', 'CONFIRMED', 'DECLINED'].includes(status)) return { success: false, error: 'Invalid status' };
   await dbConnect();
-  await EventRSVP.findByIdAndUpdate(id, { status });
-  revalidatePath('/admin/events');
-  return { success: true };
+  const dbSession = await mongoose.startSession();
+  try {
+    await dbSession.withTransaction(async () => {
+      const rsvp = await EventRSVP.findById(id).session(dbSession);
+      if (!rsvp) throw new Error('RSVP not found.');
+      if (rsvp.status === status) return;
+      const event = await EventPage.findById(rsvp.eventId).session(dbSession);
+      if (!event) throw new Error('Event not found.');
+      const wasTakingSpace = rsvp.status !== 'DECLINED';
+      const willTakeSpace = status !== 'DECLINED';
+      const delta = (willTakeSpace ? rsvp.guestCount : 0) - (wasTakingSpace ? rsvp.guestCount : 0);
+      if (delta > 0 && event.capacity > 0 && event.reservedSeats + delta > event.capacity) {
+        throw new Error('There are not enough places remaining to reactivate this RSVP.');
+      }
+      if (delta !== 0) await EventPage.updateOne({ _id: event._id }, { $inc: { reservedSeats: delta } }, { session: dbSession });
+      rsvp.status = status;
+      await rsvp.save({ session: dbSession });
+    });
+    revalidatePath('/admin/events');
+    return { success: true };
+  } catch (error: any) {
+    return { success: false, error: error?.message || 'Could not update RSVP status.' };
+  } finally {
+    await dbSession.endSession();
+  }
 }
 
 export async function submitEventRSVP(input: { slug?: string; fullName?: string; email?: string; phone?: string; guestCount?: number; newsletterOptIn?: boolean; website?: string }) {
@@ -105,22 +143,48 @@ export async function submitEventRSVP(input: { slug?: string; fullName?: string;
   const email = String(input.email || '').trim().toLowerCase();
   const phone = String(input.phone || '').trim().slice(0, 50);
   const guestCount = Math.max(1, Math.min(10, Number(input.guestCount) || 1));
-  if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+  if (!fullName || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
     return { success: false, error: 'Please enter your name and a valid email address.' };
   }
 
   try {
     await dbConnect();
-    const event = await EventPage.findOne({ slug, published: true }).lean();
-    if (!event) return { success: false, error: 'This RSVP page is no longer accepting registrations.' };
-    await EventRSVP.findOneAndUpdate(
-      { eventId: event._id, email },
-      { $set: { fullName, phone, guestCount, newsletterOptIn: input.newsletterOptIn === true, $setOnInsert: { eventSlug: slug, status: 'RECEIVED' } },
-      { upsert: true, new: true, runValidators: true }
-    );
+    const dbSession = await mongoose.startSession();
+    let savedEvent: any = null;
+    try {
+      await dbSession.withTransaction(async () => {
+        const event = await EventPage.findOne({ slug, published: true }).session(dbSession);
+        if (!event) throw new Error('This RSVP page is no longer accepting registrations.');
+        const existing = await EventRSVP.findOne({ eventId: event._id, email }).session(dbSession);
+        const existingSeats = existing && existing.status !== 'DECLINED' ? existing.guestCount : 0;
+        const delta = guestCount - existingSeats;
+        if (delta > 0 && event.capacity > 0 && event.reservedSeats + delta > event.capacity) {
+          throw new Error('Sorry, there are not enough places remaining for this group. Please reduce the number attending.');
+        }
+        if (delta !== 0) {
+          await EventPage.updateOne({ _id: event._id }, { $inc: { reservedSeats: delta } }, { session: dbSession });
+        }
+        if (existing) {
+          existing.fullName = fullName;
+          existing.phone = phone;
+          existing.guestCount = guestCount;
+          existing.newsletterOptIn = input.newsletterOptIn === true;
+          existing.status = 'RECEIVED';
+          await existing.save({ session: dbSession });
+        } else {
+          await EventRSVP.create([{
+            eventId: event._id, eventSlug: slug, fullName, email, phone, guestCount,
+            newsletterOptIn: input.newsletterOptIn === true, status: 'RECEIVED',
+          }], { session: dbSession });
+        }
+        savedEvent = event;
+      });
+    } finally {
+      await dbSession.endSession();
+    }
 
     if (input.newsletterOptIn === true) {
-      const firstName = fullName.split(/\s+/)[0] || '';
+      const firstName = fullName.split(/\\s+/)[0] || '';
       let subscriber = await NewsletterSubscriber.findOne({ email });
       if (!subscriber) {
         subscriber = await NewsletterSubscriber.create({
@@ -146,10 +210,9 @@ export async function submitEventRSVP(input: { slug?: string; fullName?: string;
     }
 
     revalidatePath('/admin/events');
-    return { success: true, message: event.confirmationMessage || DEFAULT_EVENT.confirmationMessage };
+    return { success: true, message: savedEvent?.confirmationMessage || DEFAULT_EVENT.confirmationMessage };
   } catch (error: any) {
-    if (error?.code === 11000) return { success: true, message: 'Your RSVP has already been received. Thank you.' };
     console.error('Event RSVP submission failed:', error);
-    return { success: false, error: 'We could not process your RSVP just now. Please try again.' };
+    return { success: false, error: error?.message || 'We could not process your RSVP just now. Please try again.' };
   }
 }
