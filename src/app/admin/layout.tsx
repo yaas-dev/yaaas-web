@@ -33,6 +33,7 @@ const ADMIN_NAV = [
     { name: 'Homepage', href: '/admin/homepage', icon: FileText },
     { name: 'Team', href: '/admin/about-team', icon: Users },
     { name: 'Upcoming Event', href: '/admin/upcoming-event', icon: Clock },
+    { name: 'Events & RSVPs', href: '/admin/events', icon: Mail },
     { name: 'Settings', href: '/admin/settings', icon: SettingsIcon },
 ];
 
