@@ -22,15 +22,16 @@ export default function NewsletterPopupController() {
     const pathname = usePathname();
     const [settings, setSettings] = useState<PopupSettings | null>(null);
     const hasFetched = useRef(false);
+    const isExcludedPage = pathname.startsWith('/admin') || pathname.startsWith('/rsvp/');
 
     useEffect(() => {
-        if (pathname.startsWith('/admin') || hasFetched.current) return;
+        if (isExcludedPage || hasFetched.current) return;
         hasFetched.current = true;
         getNewsletterSettings()
             .then(data => setSettings(data))
             .catch(error => console.error('Could not load newsletter settings:', error));
-    }, [pathname]);
+    }, [isExcludedPage]);
 
-    if (!settings || pathname.startsWith('/admin')) return null;
+    if (!settings || isExcludedPage) return null;
     return <WelcomePopup settings={settings} />;
 }
