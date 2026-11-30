@@ -115,7 +115,7 @@ export async function submitEventRSVP(input: { slug?: string; fullName?: string;
     if (!event) return { success: false, error: 'This RSVP page is no longer accepting registrations.' };
     await EventRSVP.findOneAndUpdate(
       { eventId: event._id, email },
-      { $set: { fullName, phone, guestCount, newsletterOptIn: input.newsletterOptIn === true, $setOnInsert: { eventId: event._id, eventSlug: slug, status: 'RECEIVED' } },
+      { $set: { fullName, phone, guestCount, newsletterOptIn: input.newsletterOptIn === true, $setOnInsert: { eventSlug: slug, status: 'RECEIVED' } },
       { upsert: true, new: true, runValidators: true }
     );
 
