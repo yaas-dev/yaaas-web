@@ -25,7 +25,7 @@ export default async function RSVPPage({ params }: { params: Promise<{ slug: str
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_0.9fr] gap-10 lg:gap-16 items-start">
         <div className="flex flex-col gap-7">
           {event.heroImage ? <div className="relative w-full aspect-[4/5] bg-black"><Image src={event.heroImage} alt={event.title} fill priority sizes="(max-width: 1024px) 100vw, 55vw" className="object-contain"/></div> : <div className="aspect-[4/5] bg-[#151515] border border-white/10 flex flex-col justify-center items-center text-center p-8"><p className="text-[10px] uppercase tracking-[0.3em] text-[#B59431]">{event.eyebrow}</p><h1 className="font-serif text-5xl md:text-7xl uppercase leading-[0.95] mt-8">{event.title}</h1><p className="text-sm text-white/60 mt-8">{event.subtitle}</p></div>}
-          <p className="text-[10px] uppercase tracking-[0.2em] text-white/35">An invitation from YAAAS × Caliendi</p>
+          <p className="text-[10px] uppercase tracking-[0.2em] text-white/35">Event by the Yaa Asantewaa Agency</p>
         </div>
         <section className="lg:sticky lg:top-10 flex flex-col gap-7 py-2">
           <div><p className="text-[10px] uppercase tracking-[0.25em] text-[#B59431] mb-4">{event.eyebrow}</p><h2 className="font-serif text-3xl md:text-5xl leading-tight">{event.title}</h2><p className="text-sm md:text-base text-white/60 mt-5 leading-relaxed">{event.subtitle}</p>{event.description && <p className="text-sm text-white/55 mt-4 leading-relaxed">{event.description}</p>}</div>
