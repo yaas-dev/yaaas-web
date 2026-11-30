@@ -9,7 +9,7 @@ import { getEventRSVPs, saveEvent, updateRSVPStatus } from '@/actions/eventActio
 type EventItem = {
   _id: string; slug: string; title: string; eyebrow: string; subtitle: string; description: string;
   date: string; time: string; venue: string; location: string; heroImage: string; ctaText: string;
-  confirmationMessage: string; invitationOnly: boolean; published: boolean;
+  confirmationMessage: string; invitationOnly: boolean; published: boolean; capacity: number; reservedSeats: number;
 };
 type RSVP = { _id: string; fullName: string; email: string; phone?: string; guestCount: number; newsletterOptIn: boolean; status: 'RECEIVED'|'CONFIRMED'|'DECLINED'; createdAt: string };
 const blank = (): Partial<EventItem> => ({
@@ -19,7 +19,7 @@ const blank = (): Partial<EventItem> => ({
   date: '2026-12-05', time: 'Time to be confirmed', venue: 'Le Caliendi', location: 'Lomé, Togo',
   heroImage: '', ctaText: 'Confirm your attendance',
   confirmationMessage: 'Thank you. Your RSVP has been received. Our team will be in touch to confirm your attendance.',
-  invitationOnly: true, published: false,
+  invitationOnly: true, published: false, capacity: 0, reservedSeats: 0,
 });
 const input = 'w-full bg-black border border-white/10 px-4 py-3 text-sm text-white outline-none focus:border-[#B59431]';
 const label = 'text-[10px] uppercase tracking-widest font-bold text-white/50';
@@ -84,6 +84,7 @@ export default function EventsAdmin({ initialEvents }: { initialEvents: EventIte
         <label className="flex flex-col gap-2 md:col-span-2"><span className={label}>Subtitle</span><input className={input} value={draft.subtitle || ''} onChange={e=>update('subtitle',e.target.value)} /></label>
         <label className="flex flex-col gap-2"><span className={label}>Date *</span><input type="date" className={input} value={draft.date || ''} onChange={e=>update('date',e.target.value)} /></label>
         <label className="flex flex-col gap-2"><span className={label}>Time</span><input className={input} value={draft.time || ''} onChange={e=>update('time',e.target.value)} /></label>
+        <label className="flex flex-col gap-2"><span className={label}>Maximum capacity (people)</span><input type="number" min="0" step="1" className={input} value={draft.capacity ?? 0} onChange={e=>update('capacity',Math.max(0,Math.floor(Number(e.target.value)||0)))} /><span className="text-[10px] text-white/35">Enter 0 for unlimited capacity.</span></label>
         <label className="flex flex-col gap-2"><span className={label}>Venue</span><input className={input} value={draft.venue || ''} onChange={e=>update('venue',e.target.value)} /></label>
         <label className="flex flex-col gap-2"><span className={label}>City / Country</span><input className={input} value={draft.location || ''} onChange={e=>update('location',e.target.value)} /></label>
         <label className="flex flex-col gap-2 md:col-span-2"><span className={label}>Event description</span><textarea rows={4} className={input} value={draft.description || ''} onChange={e=>update('description',e.target.value)} /></label>
@@ -103,7 +104,7 @@ export default function EventsAdmin({ initialEvents }: { initialEvents: EventIte
         const rows = rsvps[event._id] || [];
         return <article key={event._id} className="bg-[#0a0a0a] border border-white/10 p-5 md:p-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div className="flex flex-col gap-2 min-w-0"><div className="flex items-center gap-3 flex-wrap"><span className={event.published ? 'text-green-400 text-[10px] uppercase tracking-widest font-bold' : 'text-white/35 text-[10px] uppercase tracking-widest font-bold'}>{event.published ? 'Live' : 'Draft'}</span><span className="text-white/25 text-[10px]">/{event.slug}</span></div><h2 className="text-lg font-semibold text-white">{event.title}</h2><p className="text-xs text-white/45 flex items-center gap-2"><CalendarDays size={13}/>{event.date} · {event.venue} · {event.location}</p></div>
+            <div className="flex flex-col gap-2 min-w-0"><div className="flex items-center gap-3 flex-wrap"><span className={event.published ? 'text-green-400 text-[10px] uppercase tracking-widest font-bold' : 'text-white/35 text-[10px] uppercase tracking-widest font-bold'}>{event.published ? 'Live' : 'Draft'}</span><span className="text-white/25 text-[10px]">/{event.slug}</span></div><h2 className="text-lg font-semibold text-white">{event.title}</h2><p className="text-xs text-white/45 flex items-center gap-2"><CalendarDays size={13}/>{event.date} · {event.venue} · {event.location}</p><p className="text-xs text-white/45">{event.capacity > 0 ? (String(event.reservedSeats || 0) + " / " + event.capacity + " places reserved · " + Math.max(0,event.capacity-(event.reservedSeats || 0)) + " remaining") : (String(event.reservedSeats || 0) + " registered · Unlimited capacity")}</p></div>
             <div className="flex flex-wrap gap-2"><Link href={'/rsvp/'+event.slug} target="_blank" className="px-3 py-2 border border-white/15 text-white/65 text-[10px] uppercase tracking-widest inline-flex items-center gap-2"><ExternalLink size={13}/> Preview</Link><button onClick={()=>edit(event)} className="px-3 py-2 border border-[#B59431]/40 text-[#B59431] text-[10px] uppercase tracking-widest">Edit</button><button onClick={()=>toggleRSVPs(event)} className="px-3 py-2 border border-white/15 text-white/65 text-[10px] uppercase tracking-widest inline-flex items-center gap-2"><Users size={13}/> {openId === event._id ? 'Hide guests' : 'View guests'}</button></div>
           </div>
           {openId === event._id && <div className="mt-6 pt-5 border-t border-white/10">
